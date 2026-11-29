@@ -10,6 +10,10 @@ use std::{
 };
 
 pub(crate) fn run(args: Args) -> Result<(), Box<dyn Error>> {
+    if args.detail_help {
+        crate::cli::print_detail_help()?;
+        return Ok(());
+    }
     if args.generate_config {
         println!("{}", toml::to_string_pretty(&Config::from_defaults())?);
         return Ok(());

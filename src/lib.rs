@@ -7,6 +7,7 @@ mod content;
 mod defaults;
 mod filter;
 mod geometry;
+mod help;
 mod report;
 mod scan;
 
