@@ -1,114 +1,67 @@
 # oreuit
 
-- **oreuit** は、指定ディレクトリ配下のファイル構成・内容をまとめたテキストレポートを生成するツールです（[uithub](https://uithub.com/)インスパイア）。
-- GitHub等に未登録のコードベースでも、ディレクトリツリーやファイル内容を一括で可視化できます。
+oreuit は、指定したディレクトリの構成とファイル内容を、一つのテキストレポートへまとめるツールです。[uithub](https://uithub.com/) に着想を得ています。公開していないローカルのコードにも利用できます。
 
-# インストール
+`--include-3d` を付けると、対応するメッシュ・点群の数、座標範囲、少数の座標標本や、URDFなどの原文も含めます。通常はこの機能を無効にし、既存のテキスト出力を使います。
 
-## 必要要件
+## インストール
 
-- [Rust](https://www.rust-lang.org/)（1.70以上推奨）
+`Cargo.toml` の `rust-version` を満たすRustとCargoが必要です。
 
-## インストール手順
+```sh
+git clone https://github.com/yuki-inaho/oreuit.git
+cd oreuit
+cargo build --release --locked
+```
 
-1.  **リポジトリのクローンまたはコードの取得**
-    ```bash
-    git clone https://github.com/yuki-inaho/oreuit.git
-    cd oreuit
-    ```
-2.  **ビルド**
-    ```bash
-    # 標準ビルド（クリップボード機能なし）
-    cargo build --release
-    # クリップボード機能付きビルド（-cオプション利用時）
-    # cargo build --release --features clipboard
-    ```
-    -c, --clipboard オプションを使う場合は2行目を有効化してください。
-3.  **実行ファイルの配置**
-    ビルド後、`./target/release/oreuit` が生成されます。PATHを通すか、直接パス指定で利用してください。
+実行ファイルは `target/release/oreuit` です。クリップボードも使う場合は、任意の機能を付けます。
 
-# Usage
+```sh
+cargo build --release --locked --features clipboard
+```
 
-コマンド実行時に対象ディレクトリや各種オプションを指定します。主なコマンドラインオプションは以下の通りです。
+## 基本の使い方
 
-- `oreuit -h`
-  - オプション一覧を素早く確認するための短い help です。
-- `oreuit --help`
-  - 優先順位、config 切替、basename マッチ、placeholder 出力、既定値、具体例まで含む完全版 help です。
-  - 実運用時は基本的にこちらを参照してください。
+```sh
+# カレントディレクトリをまとめる
+oreuit -d . -o summary.txt
 
-## Available Options
+# 複数の対象と追加の拡張子を指定する
+oreuit -d src,tests -e +,.json -o summary.txt
 
-- `-d, --directory <DIRECTORIES>`
-  - カンマ区切りで探索対象ディレクトリを指定（省略時はカレントディレクトリ）。例: `-d src,tests`
-  - 各要素は trim されます。
-  - 存在しない path やディレクトリでない path は warning を出して skip します。
-  - 全件無効だった場合は出力を生成せず終了します。
+# 設定のひな形を作って利用する
+oreuit --generate-config > oreuit.toml
+oreuit --config oreuit.toml -d . -o summary.txt
 
-- `-e, --extensions <EXTENSIONS>`
-  - 許可するファイル拡張子をカンマ区切りで指定。
-  - 先頭が `+,` の場合はデフォルトリストに追加（例: `-e +,.json,.vue`）。
-  - そうでない場合は指定リストで上書き（例: `-e .py,.js`）。
-  - `rs`, `.rs`, ` RS ` のような表記ゆれは内部で正規化されます。
-  - 省略時のデフォルト: `.txt`, `.md`, `.py`, `.js`, `.java`, `.cpp`, `.c`, `.cs`, `.rb`, `.go`, `.rs`, `.hpp`, `.ts`, `.tsx`, `.d.ts`, `.jsx`, `.toml`, `.msg`, `.srv`, `.action`, `.launch`, `.urdf`, `.xacro`, `.cfg`
-  - **注意:** `.json` はデフォルトに含まれません。必要な場合は `-e +,.json` で追加してください。
-  - **注意:** 拡張子なしファイル（例: `.gitignore`, `Makefile`, `Dockerfile`, `LICENSE`, `README`, `.gitattributes`, `justfile`）は別の既定ルールで扱われます。
+# メッシュ・点群などを含め、座標標本を3件まで出す
+oreuit -d assets --include-3d --3d-samples 3 -o assets_summary.txt
+```
 
-- `-i, --ignore-extensions <EXTENSIONS>`
-  - 無視する拡張子をカンマ区切りで指定。例: `-i .lock,.md`
-  - `--extensions` と同様に正規化されます。
-  - デフォルト:
-    ```
-    .bin,.zip,.tar,.gz,.7z,.rar,.exe,.dll,.so,.dylib,.a,.lib,.obj,.o,.class,.jar,.war,.ear,.ipynb,.jpg,.jpeg,.png,.gif
-    ```
-  - 空文字列を渡すと拡張子ベースの ignore を無効化できます。
+`-h` は短い一覧、`--help` は優先順位・既定値・設定・出力の詳細を表示します。
 
-- `-o, --output <OUTPUT>`
-  - 出力ファイル名（デフォルト: `summary.txt`）
-  - `--generate-config` 使用時は使われません。
+## 主なオプション
 
-- `-c, --clipboard`
-  - ファイル出力の代わりにクリップボードへコピー（ビルド時 `--features clipboard` 必須）
-  - 成功時は `--output` には書き込みません。
-  - `clipboard` feature なしビルドでは stderr に説明を出し、ファイルも書きません。
+| オプション | 動作 |
+|---|---|
+| `-d, --directory` | カンマ区切りの対象。既定は `.` です。 |
+| `-e, --extensions` | 許可拡張子。`+,` は既定へ追加、それ以外は置換します。 |
+| `-i, --ignore-extensions` | 除外拡張子を置換。空文字は拡張子除外を無効にします。 |
+| `-I, --ignore-dirs` | 除外ディレクトリ名。`+,` は既定へ追加します。 |
+| `--ignore-files` | 除外するbasename。相対パスとは照合しません。 |
+| `-w, --whitelist-filenames` | 常に対象にするbasename。ファイル名・拡張子除外より優先します。 |
+| `-o, --output` | 出力先。既定は `summary.txt` です。 |
+| `--max-size` | 各ファイルの読込み上限。既定は10,485,760バイトです。 |
+| `-c, --clipboard` | ファイルの代わりにクリップボードへ出力。対応ビルドが必要です。 |
+| `--config` | TOMLへ選別条件を切り替えます。CLIの選別条件とは混ぜません。 |
+| `--generate-config` | 既定の選別条件をTOMLとして標準出力へ出し、終了します。 |
+| `--include-3d` | 対応する3Dファイルを追加対象にしてテキストで表現します。 |
+| `--3d-samples` | 座標標本の上限。既定5件、0〜1000件。3Dの有効化が必要です。 |
 
-- `-I, --ignore-dirs <DIRS>`
-  - 無視するディレクトリ名をカンマ区切りで指定。
-  - 先頭が `+,` の場合はデフォルトリストに追加（例: `--ignore-dirs +,my_temp,build2`）。
-  - そうでない場合は指定リストで上書き。
-  - 相対パスではなく**ディレクトリ名**一致です。
-  - tree 表示と file contents 収集の両方から除外されます。
-  - デフォルト: `.git`, `.vscode`, `target`, `node_modules`, `__pycache__`, `.idea`, `build`, `dist`, `.ruff_cache`, `.cache`, `.tox`, `.nox`, `.pytest_cache`, `htmlcov`, `instance`, `.env`, `.venv`, `env`, `venv`, `ENV`, `site`, `.mypy_cache`, `debug` など
+拡張子は `rs`、`.rs`、` RS ` を同じ `.rs` として扱います。`.json` は既定に含まれず、必要なら `-e +,.json` で追加します。拡張子なしの `Dockerfile`、`Makefile`、`LICENSE`、`README`、`.gitignore`、`.gitattributes`、`justfile` は別の規則で対象にします。
 
-- `--ignore-files <FILENAMES>`
-  - 無視する**ファイル名**をカンマ区切りで指定。例: `--ignore-files Cargo.lock,summary.txt_example`
-  - 相対パスではなく**basename**一致です。
-  - 拡張子指定よりも優先されますが、`--whitelist-filenames` に含まれる場合は無視されません。
+除外ディレクトリは名前で照合し、その配下を探索しません。シンボリックリンクは根・配下とも追いません。出力先自身とそのハードリンク別名も対象外なので、再出力で過去のレポートを取り込みません。
 
-- `--max-size <MAX_SIZE>`
-  - ファイル内容を読み込む最大サイズ（バイト単位、デフォルト: 10485760=10MB）。
-  - 超過したファイルは report には残りますが、内容部分は `[File size exceeds limit; skipped]` になります。
-
-- `-w, --whitelist-filenames <FILENAMES>`
-  - 常に含めるファイル名をカンマ区切りで指定（例: `Dockerfile,Makefile`）。デフォルト: `Dockerfile,Makefile,justfile`
-  - 相対パスではなく**basename**一致です。
-  - `--ignore-files` より優先されます。
-
-- `--config <CONFIG>`
-  - whitelist / blacklist を定義した TOML 設定ファイルを読み込みます。
-  - `--config` 指定時、フィルタ条件は **config 側に完全切替** されます。
-  - つまり `--extensions` / `--ignore-extensions` / `--ignore-dirs` / `--ignore-files` / `--whitelist-filenames` とは暗黙 merge されません。
-  - 一方で `-d, --directory`、`-o, --output`、`--max-size`、`-c, --clipboard` は通常どおり有効です。
-  - `whitelist.files` / `blacklist.files` は basename 一致、`blacklist.directories` は directory name 一致です。
-  - `whitelist.extensions` が空の場合、拡張子 allowlist を適用しません。
-
-- `--generate-config`
-  - 現在のデフォルト設定相当の TOML を標準出力へ出力して終了します。
-  - このオプションは早期終了し、探索、config 読み込み、出力ファイル書き込み、clipboard 処理は行いません。
-
-## TOML Configuration
-
-`--generate-config` でテンプレートを生成し、そのまま編集して `--config` に渡せます。
+## TOMLによる選別
 
 ```toml
 [whitelist]
@@ -121,81 +74,61 @@ files = ["Cargo.lock"]
 directories = [".git", "target", "node_modules"]
 ```
 
-各フィールドの意味:
+`--config` を指定すると、拡張子・ディレクトリ名・ファイル名の選別はTOMLへ切り替わります。対象、出力、最大サイズ、クリップボード、3D指定は引き続きCLIが有効です。
 
-- `whitelist.extensions`
-  - 含める拡張子一覧です。
-  - `rs`, `.rs`, ` RS ` のような表記ゆれは内部で正規化され、同じ意味として扱われます。
+`whitelist.files` は `blacklist.files` と拡張子除外より優先します。ただし除外ディレクトリを探索する指定にはなりません。空の `whitelist.extensions` は拡張子の許可一覧を無効にし、除外に一致しないファイルを広く対象にします。
 
-- `whitelist.files`
-  - 常に含めるファイル名一覧です。
-  - `blacklist.files` より優先されます。
+## 任意の3D出力
 
-- `blacklist.extensions`
-  - 除外する拡張子一覧です。
+| 形式 | 扱い |
+|---|---|
+| OBJ、STL（ASCII・バイナリ） | 座標数・面数・範囲と、少数の座標標本を要約します。 |
+| PLY 1.0（ASCII・バイナリ両エンディアン） | 座標数・面数・範囲と、少数の座標標本を要約します。 |
+| PCD 0.7（ASCII・非圧縮リトルエンディアン）、XYZ | 点数・範囲と、少数の座標標本を要約します。XYZは空白区切りです。 |
+| USDA、ASCII USD | `#usda 1.0` で始まるUTF-8を、シーンを合成せず原文として表示します。 |
+| URDF、Xacro | UTF-8のlink・joint・mesh参照を原文として保持します。XMLの意味評価、外部mesh解決、Xacro実行は行いません。 |
+| BLEND、USDC、USDZ、圧縮PCD | 非対応である理由を表示します。 |
 
-- `blacklist.files`
-  - 除外するファイル名一覧です。
+点数は全座標を数え、座標範囲と標本には有限点を使います。標本は先頭から指定数まで表示します。NaNや無限大を含む点は別途数え、範囲と標本には含めません。標本が不要なら `--3d-samples 0` を指定します。通常と同じ最大サイズを解析前に適用し、原文保持の形式は標本へ縮約しません。
 
-- `blacklist.directories`
-  - 再帰探索と tree 表示の両方から除外するディレクトリ名一覧です。
+OBJの面数は三角形へ分割する前の多角形数、STLの点数は共有頂点を統合しない出現数です。形式ごとの対応範囲と表示の意味は [3Dの契約](Docs/contracts.md#3dテキスト出力) を参照してください。
 
-### Precedence and Behavior
+URDFとXacroは従来から通常のテキスト対象です。3D指定なしの既定動作も維持します。
 
-- `--config` を指定した場合、フィルタ設定は TOML のみを使います。CLI のフィルタ系オプションとは混ざりません。
-- `whitelist.files` は `blacklist.files` より優先されます。
-- `--ignore-files` / `--whitelist-filenames` は basename 一致、`--ignore-dirs` / `blacklist.directories` は directory name 一致です。
-- 拡張子は `rs`, `.rs`, ` RS ` のような入力でも `.rs` として正規化されます。
-- 拡張子なしファイルは、拡張子 allowlist が有効なときに限り、`Dockerfile`, `Makefile`, `LICENSE`, `README`, `.gitignore`, `.gitattributes`, `justfile` を既定で扱います。
-- `whitelist.extensions` が空の config では拡張子 allowlist が無効になり、非除外の拡張子付きファイルと拡張子なしファイルを広く拾います。
-- `--generate-config` が出力する `whitelist.files` は `Dockerfile`, `Makefile`, `justfile` ですが、config 経路でも既定の extensionless 挙動は維持されます。
+有効化しても明示した除外は尊重します。CLIで拡張子除外を省略した場合に限り、組込み除外から `.obj` を外します。生成した既定TOMLには `.obj` の除外が残るため、OBJを含める場合は編集してください。
 
-### Placeholder Output
+単位・軸・姿勢を推定したり外部参照を取得したりはしません。Blender、Isaac Sim、CloudCompareで扱う対応形式をファイルとして読む機能であり、それらのアプリケーションは起動しません。形状の要約だけから元の資産を完全復元することは保証しません。
 
-- サイズ超過: `[File size exceeds limit; skipped]`
-- バイナリ判定（先頭 1024 byte に NUL を含む）: `[Binary file skipped]`
-- 文字コードは UTF-8 を先に試し、失敗時に Shift_JIS を試します。
-- それでも decode できない場合: `[Cannot decode file content]`
+## 出力と失敗時の扱い
 
-### Error Behavior
+レポートは `＜Directory Structure＞` と `＜File Contents＞` の二つのセクションを持ちます。通常テキストはUTF-8を優先し、続いてShift_JISを試します。
 
-- 存在しない config パスを指定した場合:
-  - `Failed to load config file '/path/to/config.toml': Config file not found or unreadable: ...`
-- TOML 構文が不正な場合:
-  - `Failed to load config file '/path/to/config.toml': Config TOML parse error: ...`
+| 条件 | 内容欄 |
+|---|---|
+| サイズ上限超過 | `[File size exceeds limit; skipped]` |
+| 通常テキストの先頭1024バイトにNUL | `[Binary file skipped]` |
+| 文字コードを解釈できない | `[Cannot decode file content]` |
+| 不正・非対応の3D | その理由を示す表示 |
 
-どちらも先頭に `Failed to load config file '...'` が付き、その後ろの理由で missing path と parse error が区別されます。
+無効な個別ルートは警告してスキップします。有効な対象がない場合、設定ファイルの読込み・TOML解析・出力の失敗、利用できないクリップボードは非ゼロで終了します。不正・非対応の3Dファイルは該当欄へ理由を表示し、他のファイルを処理します。探索中の読込み失敗は標準エラーへ警告します。
 
----
+## 仕様と検証
 
-## Command and Output Examples
+[Docs/](Docs/README.md) に、変更前の仕様、現在の契約、構造、人工データ・E2E、完了条件を記載しています。
 
-```bash
-# カレントディレクトリを探索し、tempディレクトリを無視し、.jsonも対象に追加
-./target/release/oreuit -d . -I +,temp -e +,.json -o summary.txt
-
-# srcディレクトリのみ、.pyと.jsのみ対象
-./target/release/oreuit -d src -e .py,.js -o summary_src.txt
-
-# buildディレクトリのみを無視（デフォルトリストを上書き）
-./target/release/oreuit -d . --ignore-dirs build -o summary_build_only.txt
-
-# Cargo.lock, summary.txt_example というファイル名を無視してsummary.txtを生成
-./target/release/oreuit --ignore-files Cargo.lock,summary.txt_example -o summary.txt
-
-# デフォルト相当の設定テンプレートを生成して保存
-./target/release/oreuit --generate-config > oreuit.toml
-
-# 生成した TOML を編集して適用
-./target/release/oreuit --config oreuit.toml -d . -o summary_from_config.txt
-
-# config 指定時でも出力先や対象ディレクトリは CLI で指定できる
-./target/release/oreuit --config oreuit.toml -d src,tests --max-size 2097152 -o summary_filtered.txt
-
-# 不正 TOML の挙動を確認
-./target/release/oreuit --config broken.toml -d .
+```sh
+cargo fmt --all -- --check
+cargo test --locked --all-targets
+cargo test --locked --all-targets --all-features
+cargo clippy --locked --all-targets --all-features -- -D warnings
+cargo check --locked --all-targets --features clipboard
 ```
 
----
+`summary.txt_example` はコード・文書・テストをoreuit自身でまとめた出力です。手編集せず、ルートから更新・確認します。
 
-- 詳細な使い方やオプションの優先順位は `--help` も参照してください。
+```sh
+sh scripts/update-summary.sh
+cargo test --locked --test self_snapshot
+```
+
+詳しくは [自己出力の再現性](Docs/testing.md#自己出力の再現性) を参照してください。
