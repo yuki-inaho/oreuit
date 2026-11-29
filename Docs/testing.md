@@ -35,6 +35,7 @@ cargo check --locked --all-targets --features clipboard
 | 契約 | 試験ファイルと代表する試験 |
 |---|---|
 | 基準版との通常出力一致 | `tests/contracts.rs::default_report_matches_pre_refactor_snapshot` と `tests/fixtures/default_summary.txt` |
+| 3段階のヘルプと副作用のない早期終了 | `tests/help_output.rs`。空の作業ディレクトリでも表示でき、既存出力を変更しないことを確認します。 |
 | 設定の往復・生成安定性 | `tests/config_roundtrip.rs` の3試験 |
 | 設定の全置換と空の許可一覧 | `tests/contracts.rs::config_replaces_cli_filters_and_empty_allowlist_remains_unrestricted` |
 | ファイル名優先とディレクトリ除外 | `tests/contracts.rs::filename_whitelist_wins_but_does_not_reopen_ignored_directories` |

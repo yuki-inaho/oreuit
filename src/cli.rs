@@ -1,85 +1,17 @@
 //! Command-line syntax and user-facing help.
-use clap::Parser;
-
-const SHORT_ABOUT: &str = "Generate a text snapshot of directory trees and file contents.";
-const LONG_ABOUT: &str = r#"oreuit scans one or more directories and produces a plain-text report with two sections:
-
-1. ＜Directory Structure＞
-   A filtered tree view for each requested directory.
-2. ＜File Contents＞
-   The matching files, in sorted order, with a header that shows the file path and source directory.
-
-Use `-h` for the compact option list.
-Use `--help` for filtering precedence, config-mode behavior, default lists, placeholder outputs, and examples."#;
-const SHORT_AFTER_HELP: &str = r#"Run `oreuit --help` for filtering precedence, config-mode behavior,
-default lists, placeholder outputs, and usage examples."#;
-const LONG_AFTER_HELP: &str = r#"Selection precedence (highest first):
-  1. Whitelisted filenames are always included.
-  2. Ignored filenames are excluded if they were not whitelisted.
-  3. Ignored extensions are excluded.
-  4. If an extension allowlist is active, only those extensions are kept.
-  5. If no extension allowlist is active (for example, an empty `whitelist.extensions`
-     in a TOML config), all non-ignored extensions and all extensionless files are eligible.
-
-Matching rules:
-  - `--ignore-files` and `--whitelist-filenames` match basenames only, not relative paths.
-  - `--ignore-dirs` and `blacklist.directories` match directory names only.
-  - Extension strings are normalized, so `rs`, `.rs`, and ` RS ` all mean `.rs`.
-  - When an extension allowlist is active, these extensionless filenames are also eligible
-    by default: `.gitignore`, `.gitattributes`, `Dockerfile`, `LICENSE`, `Makefile`,
-    `README`, `justfile`.
-
-Output behavior:
-  - Files larger than `--max-size` produce `[File size exceeds limit; skipped]`.
-  - Files with a NUL byte in the first 1024 bytes produce `[Binary file skipped]`.
-  - oreuit reads UTF-8 first, then falls back to Shift_JIS.
-  - If decoding still fails, oreuit emits `[Cannot decode file content]`.
-  - Symbolic links are not followed; the output file itself is excluded.
-  - Optional 3D mode describes supported geometry and preserves USD/URDF text.
-  - The final report is written to `--output`, unless `-c/--clipboard` is used successfully.
-  - `-c/--clipboard` requires a binary built with `--features clipboard`. Without that
-    feature, oreuit prints an explanatory error to stderr and does not write a file.
-
-Config mode:
-  - `--config` replaces the filter-related CLI flags `--extensions`,
-    `--ignore-extensions`, `--ignore-dirs`, `--ignore-files`, and
-    `--whitelist-filenames`.
-  - These options still work with `--config`: `--directory`, `--output`, `--max-size`,
-    `--clipboard`, `--include-3d`, and `--3d-samples`.
-  - `--generate-config` prints the built-in defaults as TOML to stdout and exits
-    immediately, before directory validation or scanning.
-
-Default allowed extensions:
-  `.txt`, `.md`, `.py`, `.js`, `.java`, `.cpp`, `.c`, `.cs`, `.rb`, `.go`, `.rs`,
-  `.hpp`, `.ts`, `.tsx`, `.d.ts`, `.jsx`, `.toml`, `.msg`, `.srv`, `.action`,
-  `.launch`, `.urdf`, `.xacro`, `.cfg`
-
-Default ignored extensions:
-  `.bin`, `.zip`, `.tar`, `.gz`, `.7z`, `.rar`, `.exe`, `.dll`, `.so`, `.dylib`, `.a`,
-  `.lib`, `.obj`, `.o`, `.class`, `.jar`, `.war`, `.ear`, `.ipynb`, `.jpg`, `.jpeg`,
-  `.png`, `.gif`
-
-Default ignored directories:
-  `.git`, `.vscode`, `target`, `node_modules`, `__pycache__`, `.idea`, `build`, `dist`,
-  `.ruff_cache`, `.cache`, `.tox`, `.nox`, `.pytest_cache`, `htmlcov`, `instance`,
-  `.env`, `.venv`, `env`, `venv`, `ENV`, `site`, `.mypy_cache`, `debug`
-
-Examples:
-  oreuit -d src,tests -e +,.json -o summary.txt
-  oreuit --ignore-files Cargo.lock,summary.txt_example -o summary.txt
-  oreuit --include-3d --3d-samples 5 -d assets -o scene.txt
-  oreuit --generate-config > oreuit.toml
-  oreuit --config oreuit.toml -d . -o summary_from_config.txt"#;
+use crate::help;
+use clap::{CommandFactory, Parser};
+use std::io::{self, Write};
 
 /// Tool to summarize directory structure and file contents
 #[derive(Parser, Debug)]
 #[clap(
     author,
     version,
-    about = SHORT_ABOUT,
-    long_about = LONG_ABOUT,
-    after_help = SHORT_AFTER_HELP,
-    after_long_help = LONG_AFTER_HELP
+    about = help::SHORT_ABOUT,
+    long_about = help::LONG_ABOUT,
+    after_help = help::SHORT_AFTER_HELP,
+    after_long_help = help::long_after_help()
 )]
 pub(crate) struct Args {
     #[clap(
@@ -95,7 +27,7 @@ pub(crate) struct Args {
         short = 'e',
         long = "extensions",
         help = "Allowed extensions. `+,` adds to defaults; otherwise replaces them",
-        long_help = "Allowed extensions, separated by commas.\n\nExamples:\n  --extensions .rs,.toml\n  --extensions +,.json,.vue\n\nRules:\n  - Prefix with `+,` to add to the built-in allowlist.\n  - Without `+,`, the provided list replaces the built-in allowlist.\n  - Extension strings are normalized, so `rs`, `.rs`, and ` RS ` are treated as `.rs`.\n  - If this option is omitted, oreuit uses the built-in allowlist.\n  - Extensionless files are controlled by a separate built-in rule and are not listed here.\n  - This option is ignored when `--config` is used."
+        long_help = "Allowed extensions, separated by commas.\n\nExamples:\n  --extensions .rs,.toml\n  --extensions +,.json,.vue\n\nRules:\n  - Prefix with `+,` to add to the built-in allowlist.\n  - Without `+,`, a non-empty list replaces the built-in allowlist.\n  - An empty or whitespace-only value restores the built-in allowlist.\n  - Extension strings are normalized, so `rs`, `.rs`, and ` RS ` are treated as `.rs`.\n  - If this option is omitted, oreuit uses the built-in allowlist.\n  - Extensionless files are controlled by a separate built-in rule and are not listed here.\n  - This option is ignored when `--config` is used."
     )]
     pub extensions: Option<String>,
 
@@ -120,7 +52,7 @@ pub(crate) struct Args {
         long = "output",
         default_value = "summary.txt",
         help = "Write the final report to this file",
-        long_help = "Write the final report to this file.\n\nRules:\n  - The default output path is `summary.txt`.\n  - This option is ignored when `--generate-config` is used, because that mode writes TOML to stdout.\n  - This option is also bypassed when `--clipboard` succeeds."
+        long_help = "Write the final report to this file.\n\nRules:\n  - The default output path is `summary.txt`.\n  - This option is ignored when `--generate-config` is used, because that mode writes TOML to stdout.\n  - This option is unused whenever `--clipboard` is selected, including on failure."
     )]
     pub output: String,
 
@@ -144,7 +76,7 @@ pub(crate) struct Args {
         short = 'I',
         long = "ignore-dirs",
         help = "Directory-name exclusions. `+,` adds to defaults",
-        long_help = "Directory names to ignore, separated by commas.\n\nExamples:\n  --ignore-dirs build\n  --ignore-dirs +,temp,.serena\n\nRules:\n  - Matching is by directory name only, not by relative path.\n  - Prefix with `+,` to add to the built-in ignore list.\n  - Without `+,`, the provided list replaces the built-in ignore list.\n  - Ignored directories are excluded from both tree output and file-content collection.\n  - This option is ignored when `--config` is used."
+        long_help = "Directory names to ignore, separated by commas.\n\nExamples:\n  --ignore-dirs build\n  --ignore-dirs +,temp,.serena\n\nRules:\n  - Matching is by directory name only, not by relative path.\n  - Prefix with `+,` to add to the built-in ignore list.\n  - Without `+,`, a non-empty list replaces the built-in ignore list.\n  - An empty or whitespace-only value restores the built-in ignore list.\n  - Ignored directories are excluded from both tree output and file-content collection.\n  - This option is ignored when `--config` is used."
     )]
     pub ignore_dirs: Option<String>,
 
@@ -160,21 +92,28 @@ pub(crate) struct Args {
     #[clap(
         long = "config",
         help = "Load whitelist/blacklist filters from a TOML file",
-        long_help = "Load whitelist/blacklist filters from a TOML file.\n\nRules:\n  - `--config` replaces the filter-related CLI flags `--extensions`, `--ignore-extensions`, `--ignore-dirs`, `--ignore-files`, and `--whitelist-filenames`.\n  - `--directory`, `--output`, `--max-size`, and `--clipboard` still apply.\n  - `whitelist.extensions` is normalized the same way as CLI extensions.\n  - `whitelist.files` and `blacklist.files` match basenames only.\n  - `blacklist.directories` matches directory names only.\n  - If `whitelist.extensions` is empty, oreuit does not apply an extension allowlist.\n  - Missing files and TOML parse errors are reported with different error messages."
+        long_help = "Load whitelist/blacklist filters from a TOML file.\n\nRules:\n  - `--config` replaces the filter-related CLI flags `--extensions`, `--ignore-extensions`, `--ignore-dirs`, `--ignore-files`, and `--whitelist-filenames`.\n  - `--directory`, `--output`, `--max-size`, `--clipboard`, `--include-3d`, and `--3d-samples` still apply.\n  - `whitelist.extensions` is normalized the same way as CLI extensions.\n  - `whitelist.files` and `blacklist.files` match basenames only.\n  - `blacklist.directories` matches directory names only.\n  - If `whitelist.extensions` is empty, oreuit does not apply an extension allowlist.\n  - Missing files and TOML parse errors are reported with different error messages."
     )]
     pub config: Option<String>,
 
     #[clap(
         long = "generate-config",
         help = "Print the built-in filter defaults as TOML and exit",
-        long_help = "Print the built-in filter defaults as TOML to stdout and exit.\n\nRules:\n  - This happens before directory validation, config loading, scanning, output-file writing, or clipboard handling.\n  - Use this to bootstrap a config file for `--config`."
+        long_help = "Print the built-in filter defaults as TOML to stdout and exit.\n\nRules:\n  - This happens before directory validation, config loading, scanning, output-file writing, or clipboard handling.\n  - --detail-help takes precedence if both flags are supplied.\n  - Use this to bootstrap a config file for `--config`."
     )]
     pub generate_config: bool,
 
     #[clap(
+        long = "detail-help",
+        help = "Print the full built-in usage guide and exit",
+        long_help = "Print --help plus configuration examples, 3D format and field references, exit status, and troubleshooting.\n\nThe guide is embedded in this binary; no README, network access, input directory, or config file is needed.\nThis exits before --generate-config, scanning, output-file writing, or clipboard access.\nOther supplied arguments must still be syntactically valid."
+    )]
+    pub detail_help: bool,
+
+    #[clap(
         long = "include-3d",
         help = "Include mesh, point-cloud, USD and URDF text representations",
-        long_help = "Include 3D assets using bounded text descriptions.\n\nOBJ, STL, PLY, PCD and XYZ produce geometry statistics and coordinate samples.\nUSDA, ASCII USD, URDF and Xacro retain their source text.\nNative BLEND, USDC, USDZ and compressed PCD are reported as unsupported.\nExternal references are never opened and no modeling application is executed.\nExplicit exclusions still apply; only the built-in CLI .obj exclusion is relaxed.\nThis option also works with --config; config blacklists are respected."
+        long_help = "Include 3D assets using bounded text descriptions.\n\nOBJ, STL, PLY, PCD and XYZ produce geometry statistics and coordinate samples.\nUSDA, ASCII USD, URDF and Xacro retain their source text.\nNative BLEND, USDC, USDZ and compressed PCD are reported as unsupported.\nExternal references are never opened and no modeling application is executed.\n3D mode preserves explicit exclusions; filename whitelisting still wins.\nOnly the implicit CLI .obj exclusion is relaxed.\nThis option also works with --config; config blacklists are respected."
     )]
     pub include_3d: bool,
 
@@ -184,7 +123,7 @@ pub(crate) struct Args {
         value_parser = parse_sample_limit,
         requires = "include_3d",
         help = "Maximum coordinate samples per 3D asset (0..=1000)",
-        long_help = "Maximum coordinate samples per 3D asset (0..=1000). Requires --include-3d.\n\nThe limit controls samples only; counts and bounds cover all parsed points.\nUse 0 for statistics without coordinate samples."
+        long_help = "Maximum coordinate samples per 3D asset (0..=1000). Requires --include-3d.\n\nThe limit controls samples only; counts cover all parsed points and bounds cover all finite points.\nUse 0 for statistics without coordinate samples."
     )]
     pub three_d_samples: usize,
 }
@@ -197,4 +136,11 @@ fn parse_sample_limit(value: &str) -> Result<usize, String> {
         return Err("expected an integer from 0 to 1000".to_string());
     }
     Ok(count)
+}
+
+/// Show the same option reference as --help followed by the embedded manual.
+/// No application inputs or output destinations are accessed here.
+pub(crate) fn print_detail_help() -> io::Result<()> {
+    Args::command().print_long_help()?;
+    writeln!(io::stdout().lock(), "\n{}", help::detailed_reference())
 }

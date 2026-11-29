@@ -1,0 +1,124 @@
+Reading a report:
+  Each root has a filtered tree under ＜Directory Structure＞. Under ＜File Contents＞,
+  each selected file has a relative path and source-root label between separator lines.
+  Roots keep the order given to --directory; files within each root are path-sorted.
+  Empty directories remain in the tree. A size or decoding placeholder still leaves
+  the file visible, so the report distinguishes an excluded file from skipped content.
+  Existing output files are overwritten. The output itself and its hard-link aliases
+  are excluded from input. With --clipboard, --output is unused, including its exclusion.
+
+TOML example:
+  Save the following as oreuit.toml, or start with oreuit --generate-config > oreuit.toml.
+  Every list shown below is a list of strings; leading dots on extensions are optional.
+
+  [whitelist]
+  extensions = [".rs", ".py", ".urdf", ".xacro"]
+  files = ["Dockerfile", "Makefile", "justfile"]
+
+  [blacklist]
+  extensions = [".png", ".jpg"]
+  files = ["Cargo.lock"]
+  directories = [".git", "target", "node_modules"]
+
+  Apply it: oreuit --config oreuit.toml -d . --include-3d -o summary.txt
+
+  Config replaces CLI filters; it does not merge with them. --include-3d adds its
+  supported extensions but preserves explicit blacklists. The example above permits
+  OBJ in 3D mode; the generated default template excludes .obj until you edit it.
+  whitelist.files wins over blacklist.files and blacklist.extensions. An ignored
+  directory is never reopened by a whitelisted file inside it. A directly specified
+  root is scanned even if its own name appears in blacklist.directories.
+  An empty whitelist.extensions allows all otherwise eligible files, including
+  extensionless names; --include-3d does not narrow an empty allowlist.
+  File/directory names are case-sensitive basenames, not relative paths or globs.
+  Config names are literal strings; CLI comma-separated names are trimmed.
+  Only the final extension is matched: model.d.ts has extension .ts.
+
+3D format support:
+  OBJ   UTF-8 polygonal vertices/faces, positive and negative indices; optional
+        texture/normal records are validated. Lines and free-form surfaces are unsupported.
+  STL   ASCII triangles or little-endian binary triangles. Binary length must match
+        the declared count, even if the binary header starts with "solid".
+  PLY   PLY 1.0, ASCII or little-/big-endian binary. Scalar x/y/z vertex fields are
+        required; faces use vertex_indices or vertex_index integer lists.
+  PCD   PCD 0.7, ASCII or uncompressed little-endian binary. x/y/z are required;
+        declared field sizes, counts, dimensions, and data length must agree.
+  XYZ   Whitespace-separated x y z; # comments and extra numeric columns are accepted.
+        CSV and atom-count/chemical XYZ dialects are not inferred.
+  USDA  UTF-8 source beginning with #usda 1.0. A .usd file can contain text or binary;
+        only its text form is preserved. Scene composition is not evaluated.
+  URDF  Full UTF-8 robot-description source, including links, joints, and mesh paths.
+  Xacro Full UTF-8 source, including expressions and includes, without executing them.
+  BLEND, USDC, USDZ, and PCD binary_compressed are recognized as unsupported.
+        Export mesh/point data as OBJ/STL/PLY/PCD/XYZ or a USD layer as USDA first.
+
+  Source-only output does not validate XML semantics, compute robot kinematics,
+  resolve package:// mesh paths, open external references, or execute Xacro.
+  Blender, Isaac Sim, CloudCompare, OpenUSD, and a GPU are not required to run oreuit.
+  Geometry summaries preserve authored local coordinates and units. Materials,
+  colors, normals, transforms, connectivity, and complete asset reconstruction are
+  outside the summary contract. Integer coordinates are converted to f64 for
+  statistics; integers beyond its exact range can lose precision.
+
+3D field reference:
+  Status: ok           Parsed within the supported geometry subset.
+  Status: source-only  Authored text is included; scene/robot semantics are not evaluated.
+  Status: invalid      Malformed input; Reason explains the detected problem.
+  Status: unsupported  A recognized format, encoding, or record is outside the reader's scope.
+  Source bytes         Original input length in bytes.
+  Points               All coordinate records, including points containing NaN or infinity.
+                       In STL, these are triangle-corner occurrences, not unique vertices.
+  Faces                Authored polygons in OBJ/PLY, triangles in STL, zero for point clouds.
+                       OBJ/PLY polygons are not triangulated.
+  Finite points        Points whose x, y, and z are all finite.
+  Non-finite points    Points with at least one non-finite coordinate.
+  Bounds min/max       Per-axis extrema over all finite points, regardless of sample count.
+                       With no finite points, bounds are explicitly unavailable.
+  Sample points        First N finite points in source order; default N=5, allowed 0..=1000.
+                       --3d-samples 0 removes samples but retains all statistics.
+  Reason / Note        Parsing errors, conversion guidance, or interpretation limits.
+
+Limits and traversal:
+  --max-size is a per-file byte limit, default 10485760 (10 MiB), not a total report limit.
+  A file exactly at the limit is read. With --max-size 0, only empty contents are read.
+  Size limits also apply before 3D parsing and source-only output. Source-only text
+  is preserved in full within that limit; --3d-samples does not truncate it.
+  Ordinary text is UTF-8 with Shift_JIS fallback. 3D textual formats require UTF-8.
+  A partial traversal can still produce a report: inspect stderr for unreadable entries.
+  Symbolic links in roots and scanned entries are not followed. Inputs are not an
+  atomic filesystem snapshot; keep input files unchanged when checking reproducibility.
+
+Exit status:
+  0  Report delivered, config printed, or help/version displayed successfully.
+     Per-file placeholders, invalid/unsupported assets, and traversal warnings can
+     coexist with status 0; read the report and stderr to assess completeness.
+  1  No valid directories, config read/parse failure, output failure, or unavailable clipboard.
+  2  Invalid command-line syntax or values (for example --3d-samples without --include-3d).
+
+  -h and --help display Clap's built-in help. --detail-help displays --help plus this
+  manual after syntactically valid arguments are parsed. It takes precedence over
+  --generate-config and exits before input validation, config reading, scanning,
+  clipboard access, or writing the --output file. Help is written to stdout.
+  To read it on systems with a pager: oreuit --detail-help | less
+
+Troubleshooting:
+  "My JSON file is missing"
+    Add JSON to the defaults with -e +,.json. When using --config, edit
+    whitelist.extensions instead; CLI filter flags are replaced by that file.
+  "My OBJ file is missing in 3D mode"
+    Check --ignore-files, --ignore-dirs, and explicit --ignore-extensions. In config
+    mode, remove .obj from blacklist.extensions or explicitly whitelist its basename.
+  "I passed an empty extension list"
+    --extensions '' and --ignore-dirs '' restore CLI defaults. --ignore-extensions ''
+    disables extension exclusions. TOML whitelist.extensions=[] is unrestricted.
+  "I see [File size exceeds limit; skipped]"
+    Increase --max-size in bytes, for example --max-size 20971520 for 20 MiB per file.
+  "I see [Binary file skipped]"
+    Use --include-3d for supported binary STL/PLY/PCD. Other binary formats are not
+    decoded as text; native BLEND/USDC/USDZ need export to a supported format.
+  "I see Status: invalid or Status: unsupported"
+    Read Reason in that asset's section and check the format table above. This does
+    not abort unrelated files, so a successful command alone does not prove every asset parsed.
+  "Clipboard feature is not enabled"
+    Use -o summary.txt, or rebuild from source with cargo build --release --locked --features clipboard.
+    Even an enabled binary needs a working desktop clipboard; failures do not create a fallback file.
